@@ -26,6 +26,7 @@ test('route identity preserves meaningful bingo subroutes without guessing unkno
  assert.deepEqual(route('#pvm'),{page:'pvm',key:'pvm'});
  assert.deepEqual(route('#bingo/board/team-3'),{page:'bingo',key:'bingo/board/team-3'});
  assert.equal(route('#bingo/pets').key,'bingo/pets');
+ assert.equal(route('#bingo/builder').key,'bingo/builder');
  assert.equal(route('#bingo/missing').key,'bingo');
  assert.equal(route('#https://evil.example').key,'home');
 });

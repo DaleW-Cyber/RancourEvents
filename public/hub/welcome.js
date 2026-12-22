@@ -11,7 +11,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const motionKey='rancour-landing-motion';
 const marker='rancour-welcome-seen-v1';
 const selected=new URLSearchParams(location.search).get('next')||'home';
-const next=/^(?:home|members|pvm|events|bingo(?:\/(?:stats|items|pets|board(?:\/team-\d+)?))?)$/.test(selected)?selected:'home';
+const next=/^(?:home|members|pvm|events|bingo(?:\/(?:stats|items|pets|builder|board(?:\/team-\d+)?))?)$/.test(selected)?selected:'home';
 enter.href='/hub?welcome=done#'+next;
 enter.addEventListener('click',()=>{try{sessionStorage.setItem(marker,'1')}catch{}});
 let allowed=true;

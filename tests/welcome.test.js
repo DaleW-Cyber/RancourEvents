@@ -16,6 +16,7 @@ function runGate(path,initial={},blocked=false){
 test('first visit goes to cinematic welcome and preserves allowed bingo deep links',()=>{
  const r=runGate('/hub#bingo/board/team-3');
  assert.equal(r.redirects[0],'/hub/welcome?next=bingo%2Fboard%2Fteam-3');
+ assert.equal(runGate('/hub#bingo/builder').redirects[0],'/hub/welcome?next=bingo%2Fbuilder');
  assert.equal(r.values.size,0);
  assert.equal(runGate('/hub').redirects[0],'/hub/welcome?next=home');
 });

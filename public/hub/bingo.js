@@ -1,4 +1,5 @@
 import { snapshotClient } from './snapshot-client.js';
+import { showEventBuilder } from './event-builder.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
 const add=(n,...children)=>{n.append(...children);return n};
@@ -10,7 +11,7 @@ const pct=v=>typeof v==='number'&&Number.isFinite(v)?fmt(v)+'%':'—';
 const norm=v=>String(v??'').toLowerCase().trim().replace(/\s+/g,' ');
 const empty=(text)=>node('p',text,'empty');
 const state={view:'overview',team:'',data:{},pending:{},errors:{},boardStatus:'all',boardDifficulty:'',boardContent:'',itemSearch:'',itemContent:'',itemTile:'',itemPage:0,petSearch:'',petCategory:'',petStatus:''};
-const views=['overview','board','stats','items','pets'];
+const views=['overview','board','stats','items','pets','builder'];
 const active=()=>location.hash.slice(1).split('/')[0]==='bingo';
 function panel(title,subtitle,cls=''){
   const el=node('article',undefined,'panel bingo-panel '+cls);
@@ -168,7 +169,7 @@ function renderItems(items,pets=false){
   catalogue.append(controls,content,pagination);draw();return catalogue;
 }
 function render(){
-  if(!active())return;
+  if(!active()||state.view==='builder')return;
   const event=data('event'),kind=state.view==='overview'||state.view==='board'?'event':state.view==='stats'?'stats':'items';
   $('bingo-event-title').textContent=event?clean(event.workbookTitle||event.title):state.errors.event?'Event details temporarily unavailable.':'Loading event information…';
   const relevant=state.view==='overview'?['event','stats']:kind==='event'?['event']:[kind,'event'];
@@ -209,7 +210,7 @@ async function read(kind,force=false){
   try{await state.pending[kind]}finally{delete state.pending[kind]}
 }
 export async function refreshBingo(force=true){
-  if(!active())return;
+  if(!active()||state.view==='builder')return;
   const kinds=state.view==='overview'?['event','stats']:state.view==='board'?['event']:state.view==='stats'?['event','stats']:['event','items'];
   const pending=kinds.map(k=>read(k,force).then(()=>render()));
   render();await Promise.all(pending);render();
@@ -224,6 +225,14 @@ export function showBingo(){
   if(next==='board'&&team&&/^team-\d+$/.test(team)&&team!==state.team){state.team=team;state.boardDifficulty='';state.boardContent='';state.boardStatus='all'}
   state.view=next;
   for(const a of document.querySelectorAll('[data-bingo-tab]')){const selected=a.dataset.bingoTab===next;a.classList.toggle('active',selected);if(selected)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
+  $('bingo-refresh').hidden=next==='builder';
+  if(next==='builder'){
+    state.lastRenderKey=null;
+    $('bingo-event-title').textContent='Design and test a new event';
+    $('bingo-status').textContent='';
+    showEventBuilder($('bingo-content'));
+    return;
+  }
   refreshBingo(false);
 }
 $('bingo-refresh').onclick=()=>refreshBingo();

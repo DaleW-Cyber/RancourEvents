@@ -409,3 +409,7 @@ Use environment variables / Railway secrets.
 When changing the reusable architecture, Sheet contract, routes or deployment requirements, update `README.md` and this file if the new information would help the next development session.
 
 The goal is that a future agent can enter the repository, read `README.md` + `AGENTS.md`, inspect the latest code, and safely continue work without needing the full original chat history.
+
+## Configurable event designer
+
+The native hub route `/hub#bingo/builder` is a browser-local draft/planning preview. The versioned model and scoring engine live in `public/hub/event-model.js`; the editor is `public/hub/event-builder.js`. Never treat local storage, imported JSON or simulated verified evidence as trusted authority. Before enabling create/publish/verify APIs, implement persistent database storage, server-side Discord OAuth/staff role checks, immutable published configurations, scoped/unique submission IDs and audit logs. Archive clones deliberately preserve rule prose only; do not infer ambiguous rules or copy historic scoring data as new results. Keep old public archive routes intact.

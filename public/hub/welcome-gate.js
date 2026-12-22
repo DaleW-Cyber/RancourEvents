@@ -18,6 +18,6 @@
     sessionStorage.removeItem(probe);
   }catch{return}
   const path=url.hash.slice(1);
-  const next=/^(?:home|members|pvm|events|bingo(?:\/(?:stats|items|pets|board(?:\/team-\d+)?))?)$/.test(path)?path:'home';
+  const next=/^(?:home|members|pvm|events|bingo(?:\/(?:stats|items|pets|builder|board(?:\/team-\d+)?))?)$/.test(path)?path:'home';
   window.location.replace('/hub/welcome?next='+encodeURIComponent(next));
 })();

@@ -4,7 +4,7 @@ export function routeFromHash(hash){
   const [tab,sub,team]=String(hash).replace(/^#/,'').split('/');
   const page=['home','members','pvm','events','bingo'].includes(tab)?tab:'home';
   if(page!=='bingo')return {page,key:page};
-  const view=['board','stats','items','pets'].includes(sub)?sub:'overview';
+  const view=['board','stats','items','pets','builder'].includes(sub)?sub:'overview';
   return {page,key:view==='overview'?'bingo':'bingo/'+view+(view==='board'&&/^team-\d+$/.test(team||'')?'/'+team:'')};
 }
 

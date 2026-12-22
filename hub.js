@@ -97,6 +97,10 @@ export function createHubData({ fetcher = fetch, groupId = process.env.WOM_GROUP
 }
 
 export function registerHubRoutes(app, data = createHubData()) {
+  app.get('/hub/welcome', async (_req,res,next) => {
+    try { res.type('html').send(await readFile(new URL('./public/hub/welcome.html',import.meta.url),'utf8')); }
+    catch(error) { next(error); }
+  });
   app.get('/hub', async (_req,res,next) => {
     try { res.type('html').send(await readFile(new URL('./public/hub/index.html',import.meta.url),'utf8')); }
     catch(error) { next(error); }
@@ -121,3 +125,4 @@ export function registerHubRoutes(app, data = createHubData()) {
     return send(()=>data.leaderboard(metric,period))(req,res);
   });
 }
+

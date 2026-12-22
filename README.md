@@ -268,3 +268,8 @@ For a separate Railway review service, set `HUB_PREVIEW_ONLY=1` before attaching
 
 
 Integrated bingo data routes: `/api/hub/bingo/event`, `/api/hub/bingo/stats`, `/api/hub/bingo/items`. The hub caches allowlisted public fields for 60 seconds, labels stale data, and omits Discord IDs and private roster metadata. In a normal deployment it uses the existing event loaders; preview mode reads the existing public bingo API. Run `node --test tests/bingo-hub.test.js` to validate the projection, cache and route behaviour.
+
+
+### Cinematic welcome screen
+
+The first visit to `/hub` in a browser-tab session opens the standalone `/hub/welcome` cinematic screen. Choosing **Explore public hub** returns to the original hub page (including valid Bingo deep links) and skips the intro for that session. The welcome route remains available for replay. The welcome marker is purely presentational and is not an authentication or authorisation mechanism. The Discord sign-in control is explicitly unavailable pending a genuine hub OAuth integration; the separate role-gated activity dashboard and RuneLite plugin sessions are not reused. No credentials, data permissions, or staff routes are changed. The screen respects reduced-motion preferences and can be paused.

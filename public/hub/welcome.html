@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100d10">
+<meta name="description" content="Welcome to the Rancour PvM clan hub.">
+<title>Welcome | Rancour PvM</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="preload" as="image" href="/hub/rancour-landing.webp">
+<link rel="stylesheet" href="/hub/welcome.css">
+<script type="module" src="/hub/welcome.js"></script>
+</head>
+<body>
+<main class="welcome" id="welcome" aria-labelledby="welcome-title">
+  <div class="scene" aria-hidden="true"></div>
+  <div class="firelight" aria-hidden="true"></div>
+  <div class="mist mist-low" aria-hidden="true"></div>
+  <div class="mist mist-high" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="embers" id="intro-embers" aria-hidden="true"></div>
+  <div class="cinematic-bar bar-top" aria-hidden="true"></div>
+  <div class="cinematic-bar bar-bottom" aria-hidden="true"></div>
+  <div class="welcome-content">
+    <div class="crest-wrap"><div class="crest-light" aria-hidden="true"></div><img class="crest" src="/rancour-logo.svg" alt="" width="128" height="128"></div>
+    <div class="welcome-identity">
+      <h1 id="welcome-title">RANCOUR<span>.</span></h1>
+      <div class="title-rule" aria-hidden="true"><span></span></div>
+      <p class="subtitle">Old School RuneScape · PvM Clan</p>
+    </div>
+    <div class="welcome-actions">
+      <button type="button" class="discord-button" disabled aria-describedby="signin-status">
+        Continue with Discord
+      </button>
+      <p id="signin-status" class="signin-status">Discord sign-in is not yet connected to this preview.</p>
+      <a class="guest-button" id="enter-hub" href="/hub?welcome=done#home">Explore public hub <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+  <button type="button" class="motion-toggle" id="motion-toggle" hidden><span class="control-icon" aria-hidden="true"></span><span id="motion-text">Pause motion</span></button>
+</main>
+</body>
+</html>

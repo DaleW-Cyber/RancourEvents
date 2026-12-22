@@ -71,19 +71,19 @@ export function createHubData({ fetcher = fetch, groupId = process.env.WOM_GROUP
     pending.set(key,task);
     return task;
   }
-  async function json(url, wom = false) {
+  async function json(url, wom = false, timeout = 10000) {
     const headers = {'Accept':'application/json','User-Agent':'RancourPvM-Hub/1.0'};
     if (wom && process.env.WOM_API_KEY) headers['x-api-key'] = process.env.WOM_API_KEY;
-    const response = await fetcher(url,{headers,signal:AbortSignal.timeout(10000),redirect:'error'});
+    const response = await fetcher(url,{headers,signal:AbortSignal.timeout(timeout),redirect:'error'});
     if (!response.ok) throw new Error('Upstream unavailable: '+response.status);
     return response.json();
   }
   return {
     members: () => cached('members',async () => normaliseMembers(await json(base,true))),
-    achievements: () => cached('achievements',async () => array(await json(base+'/achievements?limit=50',true))
+    achievements: () => cached('achievements',async () => array(await json(base+'/achievements?limit=20',true,25000))
       .map(a=>({name:str(a.name),metric:str(a.metric),measure:str(a.measure),date:str(a.createdAt),player:player(a.player)}))
       .filter(a=>a.player.name && a.name)),
-    competitions: () => cached('competitions',async () => array(await json(base+'/competitions?limit=50',true))
+    competitions: () => cached('competitions',async () => array(await json(base+'/competitions?limit=50',true,25000))
       .map(c=>({id:num(c.id),name:str(c.title),metric:str(c.metric),start:str(c.startsAt),end:str(c.endsAt),participants:num(c.participantCount)}))
       .filter(c=>c.id && c.name).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start))),
     events: () => cached('events',async()=>normaliseEvents(await json(pluginUrl.replace(/\/+$/,'')+'/plugin/events')),60000),
@@ -105,7 +105,8 @@ export function registerHubRoutes(app, data = createHubData()) {
     try {
       const result = await fn(req);
       res.set('Cache-Control','public, max-age=30').json(result);
-    } catch {
+    } catch (error) {
+      console.warn('Hub data request failed:', req.path, error.name, error.message);
       res.status(503).json({error:'Source temporarily unavailable. Please try again shortly.'});
     }
   };

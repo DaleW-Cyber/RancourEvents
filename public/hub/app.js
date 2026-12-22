@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const metrics={ehb:'Efficient bossing hours',overall:'Overall XP',ehp:'Efficient hours played',chambers_of_xeric:'Chambers of Xeric',chambers_of_xeric_challenge_mode:'Chambers of Xeric (CM)',theatre_of_blood:'Theatre of Blood',theatre_of_blood_hard_mode:'Theatre of Blood (HM)',tombs_of_amascut:'Tombs of Amascut',tombs_of_amascut_expert:'Tombs of Amascut (Expert)',nex:'Nex',nightmare:'Nightmare',phosanis_nightmare:'Phosani’s Nightmare',yama:'Yama',doom_of_mokhaiotl:'Doom of Mokhaiotl',collections_logged:'Collections logged',vardorvis:'Vardorvis',duke_sucellus:'Duke Sucellus',the_leviathan:'The Leviathan',the_whisperer:'The Whisperer',araxxor:'Araxxor',sol_heredit:'Sol Heredit',the_corrupted_gauntlet:'Corrupted Gauntlet',general_graardor:'General Graardor',kreearra:'Kree’arra',kril_tsutsaroth:'K’ril Tsutsaroth',commander_zilyana:'Commander Zilyana',vorkath:'Vorkath',zulrah:'Zulrah',phantom_muspah:'Phantom Muspah',corporeal_beast:'Corporeal Beast'};
 const titles={home:'Overview',members:'Members',pvm:'PvM rankings',events:'Events',bingo:'Bingo'};
-const state={members:[],achievements:[],events:[],competitions:[],page:0,period:'week',metric:'ehb',loaded:new Map(),errors:new Map(),lbRequest:0};
+const state={members:[],achievements:[],events:[],competitions:[],page:0,period:'week',metric:'ehb',loaded:new Map(),errors:new Map(),lbRequest:0, rankPage:0, rankRows:[]};
 const fmt=n=>typeof n==='number'&&Number.isFinite(n)?n.toLocaleString('en-GB',{maximumFractionDigits:2}):'—';
 const compact=n=>typeof n==='number'&&Number.isFinite(n)?Intl.NumberFormat('en-GB',{notation:'compact',maximumFractionDigits:2}).format(n):'—';
 const nice=s=>String(s||'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
@@ -28,7 +28,7 @@ function playerButton(p){const b=node('button',p.name||'Unknown','player-link');
 $('close-profile').onclick=()=>$('profile').close();
 $('profile').addEventListener('click',e=>{if(e.target===$('profile'))$('profile').close()});
 async function query(path){
-  const res=await fetch('/api/hub/'+path,{signal:AbortSignal.timeout(15000)});
+  const res=await fetch('/api/hub/'+path,{signal:AbortSignal.timeout(32000)});
   if(!res.ok)throw Error('Data temporarily unavailable');
   const payload=await res.json();if(!Array.isArray(payload.data))throw Error('Unexpected data');
   return payload;
@@ -89,6 +89,18 @@ $('periods').onclick=e=>{const button=e.target.closest('button[data-period]');if
 function lbPath(metric,period){return 'leaderboard?'+new URLSearchParams({metric,period})}
 function renderCompact(rows){const b=$('home-lb');b.replaceChildren();rows.slice(0,5).forEach((r,i)=>b.append(add(node('div',undefined,'rank-row'),node('span',i+1,'rank-num'),playerButton(r.player),node('strong',fmt(r.value)))));if(!rows.length)empty(b,'No tracked EHB gains.')}
 async function homeLeaderboard(){try{const p=await query(lbPath('ehb','week'));renderCompact(p.data);if(p.stale)$('home-lb').prepend(node('p','Cached rankings','source-status'))}catch{empty($('home-lb'),'Rankings temporarily unavailable.')}}
+function renderRankingPage(){
+  const per=25,rows=state.rankRows,pages=Math.max(1,Math.ceil(rows.length/per));
+  state.rankPage=Math.max(0,Math.min(state.rankPage,pages-1));
+  const start=state.rankPage*per,table=$('ranking-rows');
+  table.replaceChildren();
+  rows.slice(start,start+per).forEach((r,i)=>{const tr=node('tr');cell(tr,start+i+1);cell(tr,playerButton(r.player));cell(tr,fmt(r.value));table.append(tr)});
+  $('rank-page').textContent=rows.length?(start+1)+'–'+Math.min(start+per,rows.length)+' of '+rows.length:'0 results';
+  $('rank-prev').disabled=!state.rankPage;$('rank-next').disabled=state.rankPage>=pages-1;
+  if(!rows.length){const tr=node('tr');cell(tr,'No tracked results for these filters.').colSpan=3;table.append(tr)}
+}
+$('rank-prev').onclick=()=>{state.rankPage--;renderRankingPage()};
+$('rank-next').onclick=()=>{state.rankPage++;renderRankingPage()};
 async function loadLeaderboard(){
   const id=++state.lbRequest,metric=state.metric,period=state.period;
   const metricLabel=metrics[metric],periodLabel={day:'Daily',week:'Weekly',month:'Monthly',year:'Yearly',all:'All-time'}[period];
@@ -96,12 +108,12 @@ async function loadLeaderboard(){
   $('value-heading').textContent=period==='all'?'Recorded total':'Gain';
   for(const b of $('periods').querySelectorAll('button')){const active=b.dataset.period===period;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))}
   for(const b of $('boss-shortcuts').querySelectorAll('button'))b.classList.toggle('active',b.dataset.metric===metric);
+  state.rankRows=[];state.rankPage=0;$('rank-page').textContent='';$('rank-prev').disabled=true;$('rank-next').disabled=true;
   const table=$('ranking-rows');table.replaceChildren();const loading=node('tr');cell(loading,'Loading rankings…').colSpan=3;table.append(loading);
   status('ranking-status',null,false);
   try{
     const payload=await query(lbPath(metric,period));if(id!==state.lbRequest)return;status('ranking-status',payload);
-    table.replaceChildren();payload.data.forEach((r,i)=>{const tr=node('tr');cell(tr,i+1);cell(tr,playerButton(r.player));cell(tr,fmt(r.value));table.append(tr)});
-    if(!payload.data.length){const tr=node('tr');cell(tr,'No tracked results for these filters.').colSpan=3;table.append(tr)}
+    state.rankRows=payload.data;renderRankingPage();
   }catch{if(id!==state.lbRequest)return;status('ranking-status',null,true);table.replaceChildren();const tr=node('tr');cell(tr,'Rankings temporarily unavailable.').colSpan=3;table.append(tr)}
 }
 function eventRow(event,competition=false){
@@ -123,6 +135,10 @@ function renderEvents(){
   }
 }
 function renderCompetitions(){
+  const home=$('home-competitions');home.replaceChildren();
+  const current=state.competitions.filter(e=>Date.parse(e.end)>Date.now()).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)).slice(0,3);
+  current.forEach(e=>home.append(eventRow(e,true)));
+  if(!current.length)empty(home,state.errors.has('competitions')?'Competition feed unavailable.':state.loaded.has('competitions')?'No current competitions.':'Loading competitions…');
   const box=$('competitions'),filter=$('competition-filter').value;box.replaceChildren();
   const filtered=state.competitions.filter(e=>filter==='all'||(filter==='open'&&Date.parse(e.end)>Date.now())||(filter==='ended'&&Date.parse(e.end)<=Date.now()));
   filtered.forEach(e=>box.append(eventRow(e,true)));
@@ -134,11 +150,11 @@ function navigate(){
   for(const section of document.querySelectorAll('.page'))section.hidden=section.id!==page;
   for(const a of document.querySelectorAll('[data-tab]')){const active=a.dataset.tab===page;a.classList.toggle('active',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
   document.title=titles[page]+' | Rancour PvM';
-  if(page==='home'){source('members',renderMembers,['member-status']);source('achievements',renderActivity,['activity-status']);source('events',renderEvents,['events-status']);homeLeaderboard()}
+  if(page==='home'){source('members',renderMembers,['member-status']);source('achievements',renderActivity,['activity-status']);source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status']);homeLeaderboard()}
   if(page==='members'){renderRoster();source('members',renderMembers,['member-status'])}
   if(page==='pvm')loadLeaderboard();
   if(page==='events'){renderEvents();renderCompetitions();source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status'])}
   window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',navigate);navigate();
-setInterval(()=>{if(!document.hidden){const page=location.hash.slice(1)||'home';if(page==='home'){source('members',renderMembers,['member-status']);source('achievements',renderActivity,['activity-status']);source('events',renderEvents,['events-status']);homeLeaderboard()}else if(page==='events'){source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status'])}}},120000);
+setInterval(()=>{if(!document.hidden){const page=location.hash.slice(1)||'home';if(page==='home'){source('members',renderMembers,['member-status']);source('achievements',renderActivity,['activity-status']);source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status']);homeLeaderboard()}else if(page==='events'){source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status'])}}},120000);

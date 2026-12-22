@@ -1,3 +1,4 @@
+import { snapshotClient } from './snapshot-client.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
 const add=(n,...children)=>{n.append(...children);return n};
@@ -174,10 +175,13 @@ function render(){
   const current=state.data[kind];
   const notes=[];
   if(relevant.some(k=>state.errors[k]))notes.push('Some event data is temporarily unavailable.');
-  if(relevant.some(k=>state.data[k]?.stale))notes.push('Showing last available data.');
-  if(current?.data?.refreshedAt)notes.push('Last refreshed '+new Date(current.data.refreshedAt).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}));
-  if(relevant.some(k=>state.pending[k]))notes.push('Refreshing…');
+  if(relevant.some(k=>state.data[k]?.stale))notes.push('Showing last available snapshot.');
+  if(current?.updatedAt)notes.push('Snapshot '+new Date(current.updatedAt).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}));
+  if(current?.data?.refreshedAt)notes.push('Source updated '+new Date(current.data.refreshedAt).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}));
+  if(relevant.some(k=>state.pending[k]||state.data[k]?.refreshing))notes.push(data(kind)?'Checking snapshot…':'Preparing snapshot…');
   $('bingo-status').textContent=notes.join(' · ');
+  const renderKey=JSON.stringify([state.view,state.team,...relevant.map(k=>[state.data[k]?.updatedAt||data(k)?.refreshedAt||null,!!state.errors[k]])]);
+  if(state.lastRenderKey===renderKey)return;state.lastRenderKey=renderKey;
   if(!data(kind)){$('bingo-content').replaceChildren(empty(state.errors[kind]?'Unable to load this bingo view. Use Refresh data to retry.':'Loading bingo…'));return}
   let root;
   if(state.view==='overview')root=renderOverview(event,data('stats'));
@@ -191,13 +195,15 @@ function render(){
   if(preserve){const replacement=[...root.querySelectorAll('[aria-label]')].find(el=>el.getAttribute('aria-label')===label);if(replacement){replacement.focus({preventScroll:true});if(range&&typeof replacement.setSelectionRange==='function'){try{replacement.setSelectionRange(...range)}catch{}}}}
 }
 async function read(kind,force=false){
+  const path='bingo/'+kind;
+  const cached=snapshotClient.peek(path);
+  if(cached&&!state.data[kind])state.data[kind]={...cached,at:Date.now()};
   if(state.pending[kind])return state.pending[kind];
-  if(!force&&state.data[kind]&&!state.data[kind].stale&&Date.now()-state.data[kind].at<60_000)return;
+  if(!force&&state.data[kind]&&Date.now()-state.data[kind].at<30_000)return;
   state.pending[kind]=(async()=>{
     try{
-      const r=await fetch('/api/hub/bingo/'+kind,{cache:'no-cache',signal:AbortSignal.timeout(65_000)});
-      if(!r.ok)throw new Error('Source unavailable');
-      const payload=await r.json();state.data[kind]={...payload,at:Date.now()};delete state.errors[kind];
+      const payload=await snapshotClient.read(path,{force});
+      state.data[kind]={...payload,at:Date.now()};delete state.errors[kind];
     }catch{state.errors[kind]=true;if(state.data[kind])state.data[kind].stale=true}
   })();
   try{await state.pending[kind]}finally{delete state.pending[kind]}
@@ -207,6 +213,9 @@ export async function refreshBingo(force=true){
   const kinds=state.view==='overview'?['event','stats']:state.view==='board'?['event']:state.view==='stats'?['event','stats']:['event','items'];
   const pending=kinds.map(k=>read(k,force).then(()=>render()));
   render();await Promise.all(pending);render();
+}
+export function prefetchBingo(){
+  for(const kind of ['event','stats','items'])void read(kind).then(()=>{if(active())render()});
 }
 export function showBingo(){
   const [,sub,team]=location.hash.slice(1).split('/');

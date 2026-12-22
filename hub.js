@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { createSnapshotCache, createWomGate, snapshotStore, snapshotResponse, SNAPSHOT_INTERVALS, MINUTE } from './snapshot-cache.js';
 
 export const METRICS = {
   ehb: 'Efficient bossing hours', overall: 'Overall XP', ehp: 'Efficient hours played',
@@ -39,64 +40,91 @@ export function normaliseEvents(rows) {
     .map(r => ({ name: str(r.name), start: str(r.startTime), end: str(r.endTime), signups: num(r.signupCount) }))
     .sort((a,b) => Date.parse(a.start)-Date.parse(b.start));
 }
-export function createHubData({ fetcher = fetch, groupId = process.env.WOM_GROUP_ID || '9180',
-  pluginUrl = process.env.HUB_PLUGIN_API_URL || 'https://rancourdiscordbot-production.up.railway.app',
-  now = Date.now, ttl = 300000 } = {}) {
-  // Only known endpoints/metrics are accepted; never proxy arbitrary URLs or credentials.
-  if (!/^\d+$/.test(String(groupId))) throw new Error('WOM_GROUP_ID must be numeric');
-  const base = 'https://api.wiseoldman.net/v2/groups/' + groupId;
-  const cache = new Map();
-  const pending = new Map();
-  const retryAfter = new Map();
-  async function cached(key, load, maxAge = ttl) {
-    const previous = cache.get(key);
-    if (previous && now()-previous.at < maxAge) return { data: previous.data, updatedAt: new Date(previous.at).toISOString(), stale: false };
-    if (pending.has(key)) return pending.get(key);
-    if ((retryAfter.get(key) || 0) > now()) {
-      if (previous) return {data:previous.data, updatedAt:new Date(previous.at).toISOString(), stale:true};
-      throw new Error('Temporarily unavailable');
+// Bulk endpoints produce all supported metrics for a period from one request.
+// Store projected player info and values once, then select/sort locally.
+export function normaliseBulkLeaderboard(rows,period) {
+  return array(rows).filter(r=>r?.data!=null).map(r=>{
+    const p=player(r.player),values={};
+    if(period==='all'){
+      const data=r.data?.data;
+      if(!data||typeof data!=='object')throw Error('Unexpected bulk hiscores format');
+      for(const metric of Object.keys(METRICS)){
+        const stat=data.skills?.[metric]??data.bosses?.[metric]??data.activities?.[metric]??data.computed?.[metric];
+        const value=num(stat?.kills??stat?.experience??stat?.value??stat?.score);
+        if(value!==null)values[metric]=value;
+      }
+    }else{
+      for(const delta of array(r.data)){
+        if(!Object.hasOwn(METRICS,delta?.metric))continue;
+        const value=num(delta.gained);
+        if(value!==null&&value>0)values[delta.metric]=value;
+      }
     }
-    const task = (async () => {
-      try {
-        const data = await load();
-        const at = now();
-        cache.set(key, {data,at}); retryAfter.delete(key);
-        return {data,updatedAt:new Date(at).toISOString(),stale:false};
-      } catch (error) {
-        retryAfter.set(key,now()+30000);
-        if (previous) return {data:previous.data,updatedAt:new Date(previous.at).toISOString(),stale:true};
-        throw error;
-      } finally { pending.delete(key); }
-    })();
-    pending.set(key,task);
-    return task;
-  }
-  async function json(url, wom = false, timeout = 10000) {
-    const headers = {'Accept':'application/json','User-Agent':'RancourPvM-Hub/1.0'};
-    if (wom && process.env.WOM_API_KEY) headers['x-api-key'] = process.env.WOM_API_KEY;
-    const response = await fetcher(url,{headers,signal:AbortSignal.timeout(timeout),redirect:'error'});
-    if (!response.ok) throw new Error('Upstream unavailable: '+response.status);
+    return {player:p,values};
+  }).filter(r=>r.player.name);
+}
+export function selectLeaderboard(rows,metric){
+  return rows.filter(r=>Object.hasOwn(r.values,metric))
+    .map(r=>({player:r.player,value:r.values[metric]})).sort((a,b)=>b.value-a.value);
+}
+const validRows=Array.isArray;
+export function createHubData({fetcher=fetch,groupId=process.env.WOM_GROUP_ID||'9180',
+  pluginUrl=process.env.HUB_PLUGIN_API_URL||'https://rancourdiscordbot-production.up.railway.app',
+  now=Date.now,ttl,store=null,gate=createWomGate({key:!!process.env.WOM_API_KEY}),log=console.warn}={}) {
+  if(!/^\d+$/.test(String(groupId)))throw Error('WOM_GROUP_ID must be numeric');
+  const base='https://api.wiseoldman.net/v2/groups/'+groupId;
+  async function json(url,wom=false,timeout=25_000){
+    const headers={Accept:'application/json','User-Agent':'RancourPvM-Hub/1.0'};
+    if(wom){await gate.acquire();if(process.env.WOM_API_KEY)headers['x-api-key']=process.env.WOM_API_KEY}
+    const response=await fetcher(url,{headers,signal:AbortSignal.timeout(timeout),redirect:'error'});
+    if(!response.ok){
+      const e=Error('Upstream unavailable: '+response.status);
+      if(wom&&response.status===429){
+        const header=response.headers?.get('retry-after');const seconds=Number(header);
+        const ms=header&&Number.isFinite(seconds)?seconds*1000:Math.max(0,Date.parse(header)-now())||60_000;
+        gate.backoff(ms);e.retryAfter=Math.max(60_000,ms);
+      }
+      throw e;
+    }
     return response.json();
   }
-  return {
-    members: () => cached('members',async () => normaliseMembers(await json(base,true))),
-    achievements: () => cached('achievements',async () => array(await json(base+'/achievements?limit=20',true,25000))
+  const job=(name,load,initialDelay=0,maxStale)=>({interval:ttl??SNAPSHOT_INTERVALS[name],load,initialDelay,maxStale,validate:validRows});
+  const jobs={
+    members:job('members',async()=>normaliseMembers(await json(base,true)),0),
+    achievements:job('achievements',async()=>array(await json(base+'/achievements?limit=20',true))
       .map(a=>({name:str(a.name),metric:str(a.metric),measure:str(a.measure),date:str(a.createdAt),player:player(a.player)}))
-      .filter(a=>a.player.name && a.name)),
-    competitions: () => cached('competitions',async () => array(await json(base+'/competitions?limit=50',true,25000))
+      .filter(a=>a.player.name&&a.name),3500),
+    competitions:job('competitions',async()=>array(await json(base+'/competitions?limit=50',true))
       .map(c=>({id:num(c.id),name:str(c.title),metric:str(c.metric),start:str(c.startsAt),end:str(c.endsAt),participants:num(c.participantCount)}))
-      .filter(c=>c.id && c.name).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start))),
-    events: () => cached('events',async()=>normaliseEvents(await json(pluginUrl.replace(/\/+$/,'')+'/plugin/events')),60000),
-    leaderboard: (metric,period) => {
-      if (!Object.hasOwn(METRICS,metric) || !PERIODS.has(period)) throw new Error('Invalid metric or period');
-      const query = new URLSearchParams({metric,limit:'50'});
-      if(period !== 'all') query.set('period',period);
-      return cached('lb:'+metric+':'+period,async()=>normaliseLeaderboard(await json(base+(period==='all'?'/hiscores?':'/gained?')+query,true),period));
-    }
+      .filter(c=>c.id&&c.name).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start)),7000),
+    events:job('events',async()=>normaliseEvents(await json(pluginUrl.replace(/\/+$/,'')+'/plugin/events',false,15000)),0,30*MINUTE),
+  };
+  for(const [index,period] of ['week','day','month','year','all'].entries()){
+    jobs['lb-'+period]=job('leaderboard',async()=>normaliseBulkLeaderboard(await json(
+      base+(period==='all'?'/bulk-hiscores':'/bulk-gained?'+new URLSearchParams({period})),true,60_000),period),index*3500+1800);
+  }
+  const snapshots=createSnapshotCache(jobs,{now,store,log});
+  return {
+    members:()=>snapshots.read('members'),
+    achievements:()=>snapshots.read('achievements'),
+    competitions:()=>snapshots.read('competitions'),
+    events:()=>snapshots.read('events'),
+    leaderboard:(metric,period)=>{
+      if(!Object.hasOwn(METRICS,metric)||!PERIODS.has(period))throw Error('Invalid metric or period');
+      const result=snapshots.read('lb-'+period);
+      return result.warming?result:{...result,data:selectLeaderboard(result.data,metric)};
+    },
+    start:snapshots.start,stop:snapshots.stop,refresh:snapshots.refresh
   };
 }
 
-export function registerHubRoutes(app, data = createHubData()) {
+export function registerHubRoutes(app, data) {
+  if(!data){
+    const group=process.env.WOM_GROUP_ID||'9180';
+    if(!/^\d+$/.test(group))throw Error('WOM_GROUP_ID must be numeric');
+    data=createHubData({groupId:group,store:snapshotStore('wom-v2-'+group)});
+    if(process.env.HUB_PREVIEW_ONLY==='1'||process.env.HUB_SNAPSHOTS_ENABLED==='1')data.start();
+  }
   app.get('/hub/welcome', async (_req,res,next) => {
     try { res.type('html').send(await readFile(new URL('./public/hub/welcome.html',import.meta.url),'utf8')); }
     catch(error) { next(error); }
@@ -108,7 +136,7 @@ export function registerHubRoutes(app, data = createHubData()) {
   const send = fn => async (req,res) => {
     try {
       const result = await fn(req);
-      res.set('Cache-Control','public, max-age=30').json(result);
+      return snapshotResponse(res,result);
     } catch (error) {
       console.warn('Hub data request failed:', req.path, error.name, error.message);
       res.status(503).json({error:'Source temporarily unavailable. Please try again shortly.'});

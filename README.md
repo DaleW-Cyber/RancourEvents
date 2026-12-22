@@ -267,7 +267,7 @@ Run `node --test tests/hub.test.js` to exercise the API projections, cache and r
 For a separate Railway review service, set `HUB_PREVIEW_ONLY=1` before attaching the preview branch. This disables the old pages/APIs and feedback writes on that service, redirects its legacy event links into the integrated hub, and uses a read-only server-side proxy to the existing public event API. It does not need production credentials or change production event settings. Do not set it on the existing event service.
 
 
-Integrated bingo data routes: `/api/hub/bingo/event`, `/api/hub/bingo/stats`, `/api/hub/bingo/items`. The hub caches allowlisted public fields for 60 seconds, labels stale data, and omits Discord IDs and private roster metadata. In a normal deployment it uses the existing event loaders; preview mode reads the existing public bingo API. Run `node --test tests/bingo-hub.test.js` to validate the projection, cache and route behaviour.
+Integrated bingo data routes: `/api/hub/bingo/event`, `/api/hub/bingo/stats`, `/api/hub/bingo/items`. The hub serves background snapshots of allowlisted public fields, labels stale data, and omits Discord IDs and private roster metadata. In a normal deployment it uses the existing event loaders; preview mode reads the existing public bingo API. Run `node --test tests/bingo-hub.test.js` to validate the projection, cache and route behaviour.
 
 
 ### Cinematic welcome screen
@@ -277,3 +277,16 @@ The first visit to `/hub` in a browser-tab session opens the standalone `/hub/we
 ### Hub page transitions
 
 Hub navigation uses a scoped native View Transition when the browser supports it, with a short non-blocking entrance fallback. Top-level tabs animate their page surface and Bingo subroutes animate only the Bingo content, leaving the navigation and event heading in place. Same-origin welcome-to-hub navigation can also crossfade in compatible browsers. Navigation, data loading and browser history remain independent of the visual effects; newer route requests supersede unfinished snapshots. The header motion control applies to the landing artwork, route transitions and modal/hover effects, remembers its setting, and respects the operating system's reduced-motion preference. Background tabs suspend presentation effects. Run `node --test tests/transitions.test.js` to validate the route controller.
+
+
+### Background data snapshots
+
+The preview warms snapshots automatically and refreshes them independently of visitor traffic. Set `HUB_SNAPSHOTS_ENABLED=1` to enable this worker on a non-preview hub deployment; the existing public Bingo service is unchanged.
+
+- Every 5 minutes: roster, competitions, public events, all five leaderboard periods, Bingo event/boards/drops and Bingo statistics.
+- Every 2 minutes: achievement feed.
+- Every 30 minutes: Bingo item and pet catalogues.
+
+Leaderboard metrics are projected locally from five bulk Wise Old Man requests (one per period). Source requests are paced, capped, and backed off after rate limits. The API returns the last successful snapshot immediately, with `updatedAt`, `stale`, and `refreshing` fields; cold snapshots return HTTP 202 with a retry hint. A failed refresh does not erase the previous snapshot. Public clan event snapshots expire after 30 minutes to limit exposure of an event whose visibility changes. Bingo retains its original source update timestamp as well.
+
+Snapshots are stored atomically outside the public web root. The default temporary directory is ephemeral on Railway container replacement. To preserve snapshots across deployments, mount a volume and set `HUB_SNAPSHOT_DIR` to its directory (or rely on `RAILWAY_VOLUME_MOUNT_PATH`). The browser caches and coalesces recent reads, preloads Bingo snapshots when idle, and checks visible data every 45 seconds without clearing the rendered view. Run `node --test tests/*.test.js` to exercise the cache and existing hub behaviour.

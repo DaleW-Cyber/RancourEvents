@@ -20,22 +20,26 @@ test('preview uses only fixed public source; requests coalesce and cache',async(
  const read=createBingoReader({preview:true,now:()=>time,fetchImpl:async(url,opts)=>{
   calls++;assert.equal(url,'https://bingo.rancourpvm.com/api/event');assert.equal(opts.redirect,'error');return {ok:true,json:async()=>event}
  }});
- const [a,b]=await Promise.all([read('event'),read('event')]);assert.equal(calls,1);assert.deepEqual(a,b);
- await read('event');assert.equal(calls,1);time=61_000;await read('event');assert.equal(calls,2);
- await assert.rejects(read('../private'));
+ assert.equal(read('event').warming,true);
+ const a=read.refresh('event'),b=read.refresh('event');assert.equal(a,b);
+ assert.equal((await a).data.teams.length,1);assert.equal(calls,1);
+ read('event');assert.equal(calls,1);time=301_000;assert.equal(read('event').stale,true);await read.refresh('event');assert.equal(calls,2);
+ assert.throws(()=>read('../private'));
 });
-test('normal instance reads existing loader; stale fallback expires',async()=>{
+test('normal instance reads existing loader and retains last good bingo snapshot',async()=>{
  let time=0,fail=false;
- const read=createBingoReader({now:()=>time,loaders:{event:async()=>{if(fail)throw Error('offline');return event;}}});
- assert.equal((await read('event')).stale,false);fail=true;time=61_000;
- assert.equal((await read('event')).stale,true);time=901_000;await assert.rejects(read('event'));
+ const read=createBingoReader({now:()=>time,log:()=>{},loaders:{event:async()=>{if(fail)throw Error('offline');return event;}}});
+ assert.equal((await read.refresh('event')).stale,false);fail=true;time=301_000;
+ assert.equal(read('event').stale,true);await read.refresh('event');time=901_000;
+ assert.equal(read('event').data.teams.length,1);
 });
 test('route is read-only and unknown views are rejected',async()=>{
  let handler;
  const app={get(path,fn){assert.equal(path,'/api/hub/bingo/:kind');handler=fn}};
- registerBingoHubRoutes(app,{loaders:{event:async()=>event}});
+ registerBingoHubRoutes(app,{store:null,loaders:{event:async()=>event}});
  const response={code:200,body:null,status(n){this.code=n;return this},set(){return this},json(v){this.body=v;return this}};
- await handler({params:{kind:'event'}},response);assert.equal(response.body.data.teams.length,1);
+ await handler({params:{kind:'event'}},response);assert.equal(response.code,202);assert.equal(response.body.warming,true);
+ await new Promise(r=>setImmediate(r));response.code=200;await handler({params:{kind:'event'}},response);assert.equal(response.body.data.teams.length,1);
  await handler({params:{kind:'unknown'}},response);assert.equal(response.code,404);
 });
 

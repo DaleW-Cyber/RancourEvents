@@ -1,8 +1,7 @@
 import {reloadBingoStats} from './bingo-stats.js';
+import {createSnapshotCache,snapshotStore,snapshotResponse,SNAPSHOT_INTERVALS} from './snapshot-cache.js';
 // Public, read-only bingo views for the clan hub. Never expose roster Discord IDs.
 const ORIGIN = 'https://bingo.rancourpvm.com';
-const TTL = 60_000;
-const MAX_STALE = 15 * 60_000;
 const list = (value, max=2000) => Array.isArray(value) ? value.slice(0,max) : [];
 const str = value => typeof value === 'string' || typeof value === 'number' ? String(value).slice(0,2000) : '';
 const number = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -49,43 +48,37 @@ export function projectBingo(kind, data) {
   throw new Error('Unknown bingo view');
 }
 
-export function createBingoReader({loaders, preview=false, fetchImpl=fetch, now=Date.now}={}) {
-  const cache = new Map(), pending = new Map();
-  return async function read(kind) {
-    if (!['event','stats','items'].includes(kind)) throw new Error('Unknown bingo view');
-    const cached=cache.get(kind);
-    if (cached && now()-cached.at<TTL) return {data:cached.data,stale:false};
-    if (pending.has(kind)) return pending.get(kind);
-    const task=(async()=>{
-      try {
-        let raw;
-        if (preview) {
-          const res=await fetchImpl(ORIGIN+'/api/'+kind,{signal:AbortSignal.timeout(30_000),redirect:'error',headers:{accept:'application/json'}});
-          if (!res.ok) throw new Error('Bingo source returned '+res.status);
-          raw=await res.json();
-        } else raw=await loaders[kind]();
-        if(kind==='stats')raw=await reloadBingoStats(raw,fetchImpl);
-        const data=projectBingo(kind,raw);
-        cache.set(kind,{data,at:now()});
-        return {data,stale:false};
-      } catch (error) {
-        if(cached && now()-cached.at<MAX_STALE) return {data:cached.data,stale:true};
-        throw error;
-      }
-    })();
-    pending.set(kind,task);
-    try {return await task;} finally {pending.delete(kind);}
-  };
+export function createBingoReader({loaders,preview=false,fetchImpl=fetch,now=Date.now,store=null,log=console.warn}={}){
+  const jobs=Object.fromEntries(['event','stats','items'].map((kind,i)=>[kind,{
+    interval:SNAPSHOT_INTERVALS[kind],initialDelay:i*1500,
+    validate:data=>!!data&&Number.isFinite(Date.parse(data.refreshedAt)),
+    load:async()=>{
+      let raw;
+      if(preview){
+        const res=await fetchImpl(ORIGIN+'/api/'+kind,{signal:AbortSignal.timeout(45_000),redirect:'error',headers:{accept:'application/json'}});
+        if(!res.ok)throw Error('Bingo source returned '+res.status);
+        raw=await res.json();
+      }else raw=await loaders[kind]();
+      if(kind==='stats')raw=await reloadBingoStats(raw,fetchImpl);
+      return projectBingo(kind,raw);
+    }
+  }]));
+  const cache=createSnapshotCache(jobs,{now,store,log});
+  const read=kind=>cache.read(kind);
+  read.refresh=cache.refresh;read.start=cache.start;read.stop=cache.stop;
+  return read;
 }
 export function registerBingoHubRoutes(app, options) {
-  const read=createBingoReader(options);
+  const preview=!!options?.preview;
+  const namespace=preview?'bingo-preview-v2':'bingo-v2-'+(process.env.EVENT_SHEET_ID||'default').replace(/[^A-Za-z0-9_-]/g,'');
+  const read=createBingoReader({...options,store:options&&Object.hasOwn(options,'store')?options.store:snapshotStore(namespace)});
+  if(preview||process.env.HUB_SNAPSHOTS_ENABLED==='1')read.start();
   app.get('/api/hub/bingo/:kind',async(req,res)=>{
     const kind=req.params.kind;
     if (!['event','stats','items'].includes(kind)) return res.status(404).json({error:'Unknown bingo view'});
     try {
       const result=await read(kind);
-      res.set('Cache-Control',result.stale?'no-store':'public, max-age=30');
-      return res.json(result);
+      return snapshotResponse(res,result);
     } catch (error) {
       console.error('Hub bingo source unavailable:',kind,error.message);
       return res.status(503).json({error:'Bingo data is temporarily unavailable.'});

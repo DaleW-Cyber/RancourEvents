@@ -1,3 +1,4 @@
+import {reloadBingoStats} from './bingo-stats.js';
 // Public, read-only bingo views for the clan hub. Never expose roster Discord IDs.
 const ORIGIN = 'https://bingo.rancourpvm.com';
 const TTL = 60_000;
@@ -63,6 +64,7 @@ export function createBingoReader({loaders, preview=false, fetchImpl=fetch, now=
           if (!res.ok) throw new Error('Bingo source returned '+res.status);
           raw=await res.json();
         } else raw=await loaders[kind]();
+        if(kind==='stats')raw=await reloadBingoStats(raw,fetchImpl);
         const data=projectBingo(kind,raw);
         cache.set(kind,{data,at:now()});
         return {data,stale:false};

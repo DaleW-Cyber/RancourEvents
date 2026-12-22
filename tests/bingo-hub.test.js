@@ -38,3 +38,23 @@ test('route is read-only and unknown views are rejected',async()=>{
  await handler({params:{kind:'event'}},response);assert.equal(response.body.data.teams.length,1);
  await handler({params:{kind:'unknown'}},response);assert.equal(response.code,404);
 });
+
+import {parseBingoStats,statsNeedRepair,repairPartialStats} from '../bingo-stats.js';
+test('rank-block parser handles Google CSV header offsets and preserves top spots',()=>{
+ const starts=[0,5,9,13,17], rows=[];
+ const row=(r,individual=false)=>{const line=Array(20).fill('');for(const i of starts.slice(0,individual?4:5)){line[i]=String(r);line[i+1]='test '+r;line[i+2]='10';if(i===0)line[i+3]='50%'}return line};
+ rows.push(['title'],['Place','Team','Tiles'],...Array.from({length:3},(_,i)=>row(i+1)),['','Grand Total','30'],[],['Individual'],['Place','Member','Points'],...Array.from({length:10},(_,i)=>row(i+1,true)),['','Top 10 Total','100']);
+ for(const offset of [0,1,2]){
+   const p=parseBingoStats(rows.slice(offset),refreshedAt);
+   assert.equal(p.teamPanels[0].rows[0][0],'1');assert.equal(p.individualPanels[0].rows.length,10);
+   assert.equal(p.individualPanels[0].rows[0][1],'test 1');assert.equal(p.individualPanels[3].title,'GP Made (Verified Drops) - Individual');
+ }
+});
+test('partial source never uses numeric rows as headings or invents missing placements',()=>{
+ const raw={teamPanels:[{headers:['1','Team A','10','30%'],rows:[['2','Team B','9','25%'],['','Grand Total','19','']],total:['','Member','','']}],individualPanels:[{title:'2',headers:['3','Player','2.1'],rows:[['4','Player 2','1.5']]}]};
+ assert.ok(statsNeedRepair(raw));const p=repairPartialStats(raw);
+ assert.equal(p.teamPanels[0].rows[0][0],'1');
+ assert.equal(p.teamPanels[0].total[1],'Grand Total');
+ assert.equal(p.individualPanels[0].rows[0][0],'3');
+ assert.match(p.individualPanels[0].note,/omitted/);
+});

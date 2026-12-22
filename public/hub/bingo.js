@@ -3,7 +3,7 @@ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefi
 const add=(n,...children)=>{n.append(...children);return n};
 const link=(text,href,cls)=>{const n=node('a',text,cls);n.href=href;return n};
 const button=(text,click,cls)=>{const n=node('button',text,cls);n.type='button';n.onclick=click;return n};
-const clean=v=>v===null||v===undefined||String(v).trim()===''||/^#(?:REF!|N\/A|DIV\/0!|VALUE!|ERROR!|NAME\?|NUM!|NULL!)$/i.test(String(v).trim())?'—':String(v);
+const clean=v=>v===null||v===undefined||String(v).trim()===''||/^(?:-+|ERROR|N\/A)$/i.test(String(v).trim())||/^#(?:REF!|N\/A|DIV\/0!|VALUE!|ERROR!|NAME\?|NUM!|NULL!)$/i.test(String(v).trim())?'—':String(v);
 const fmt=v=>typeof v==='number'&&Number.isFinite(v)?v.toLocaleString('en-GB',{maximumFractionDigits:2}):clean(v);
 const pct=v=>typeof v==='number'&&Number.isFinite(v)?fmt(v)+'%':'—';
 const norm=v=>String(v??'').toLowerCase().trim().replace(/\s+/g,' ');
@@ -42,10 +42,10 @@ const teamUrl=t=>'#bingo/board/'+encodeURIComponent(t.id);
 const data=kind=>state.data[kind]?.data;
 function summaryStat(label,value,note){return add(node('article'),node('span',label),node('strong',value),node('small',note))}
 function renderOverview(event,stats){
-  const teams=event.teams.slice().sort((a,b)=>(b.score??-1)-(a.score??-1));
+  const teams=event.teams.slice().sort((a,b)=>countComplete(b)-countComplete(a)||(b.score??-1)-(a.score??-1));
   const tiles=teams.reduce((n,t)=>n+t.tiles.length,0),done=teams.reduce((n,t)=>n+countComplete(t),0);
   const cards=add(node('div',undefined,'stats bingo-summary'),summaryStat('Teams',fmt(teams.length),'Event roster'),summaryStat('Players',fmt(teams.reduce((n,t)=>n+t.roster.length,0)),'Registered on team boards'),summaryStat('Completed tiles',fmt(done)+' / '+fmt(tiles),'Across all boards'),summaryStat('Drop records',fmt(teams.reduce((n,t)=>n+t.drops.length,0)),'Recorded in team sheets'));
-  const standings=panel('Team standings','Ranked by average tile progress');
+  const standings=panel('Team standings','Ranked by completed tiles, then average progress');
   const grid=node('div',undefined,'bingo-team-grid');
   teams.forEach((t,i)=>{
     const a=link('',teamUrl(t),'bingo-team-card');
@@ -68,7 +68,7 @@ function renderOverview(event,stats){
   const signup=panel('Event signups','Signups, buy-in evidence and drop verification remain in Rancour’s Discord.');
   return add(node('div',undefined,'bingo-stack'),cards,standings,add(node('div',undefined,'bingo-two-col'),top,bounties),signup);
 }
-function validRows(rows){return rows.filter(r=>r.some(v=>clean(v)!=='—'))}
+function validRows(rows){return rows.filter(r=>r.length>1&&clean(r[1])!=='—'&&clean(r[1])!=='Rows - Values'&&r.slice(2).some(v=>clean(v)!=='—'))}
 function contentOptions(values,label){return [['',label],...[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b)).map(v=>[v,v])]}
 function renderBoard(event){
   const teams=event.teams;
@@ -195,7 +195,7 @@ async function read(kind,force=false){
   if(!force&&state.data[kind]&&!state.data[kind].stale&&Date.now()-state.data[kind].at<60_000)return;
   state.pending[kind]=(async()=>{
     try{
-      const r=await fetch('/api/hub/bingo/'+kind,{cache:'no-cache',signal:AbortSignal.timeout(35_000)});
+      const r=await fetch('/api/hub/bingo/'+kind,{cache:'no-cache',signal:AbortSignal.timeout(65_000)});
       if(!r.ok)throw new Error('Source unavailable');
       const payload=await r.json();state.data[kind]={...payload,at:Date.now()};delete state.errors[kind];
     }catch{state.errors[kind]=true;if(state.data[kind])state.data[kind].stale=true}
@@ -205,7 +205,7 @@ async function read(kind,force=false){
 export async function refreshBingo(force=true){
   if(!active())return;
   const kinds=state.view==='overview'?['event','stats']:state.view==='board'?['event']:state.view==='stats'?['event','stats']:['event','items'];
-  const pending=kinds.map(k=>read(k,force));
+  const pending=kinds.map(k=>read(k,force).then(()=>render()));
   render();await Promise.all(pending);render();
 }
 export function showBingo(){

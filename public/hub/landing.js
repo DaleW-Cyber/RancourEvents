@@ -9,7 +9,7 @@ const fine=matchMedia('(pointer: fine) and (hover: hover)');
 const preferenceKey='rancour-landing-motion';
 let allow=true;
 try{allow=localStorage.getItem(preferenceKey)!=='off'}catch{}
-let entered=false,visible=false,frame=0;
+let entered=false,visible=false,frame=0,lastMotion;
 let pointer={x:0,y:0};
 const active=()=>allow&&!reduced.matches;
 for(let i=0;i<18;i++){
@@ -29,6 +29,8 @@ function resetPointer(){
 }
 function update(){
   const enabled=active();
+  document.documentElement?.classList.toggle('motion-paused',!enabled);
+  if(enabled!==lastMotion){lastMotion=enabled;document.dispatchEvent(new Event('rancour-motion-change'))}
   hero.classList.toggle('landing-motion-on',enabled);
   hero.classList.toggle('landing-offscreen',!visible||document.hidden);
   motion.hidden=reduced.matches;
@@ -48,6 +50,7 @@ scroll.addEventListener('click',()=>{
 });
 reduced.addEventListener('change',update);
 document.addEventListener('visibilitychange',update);
+window.addEventListener('storage',event=>{if(event.key===preferenceKey){allow=event.newValue!=='off';update()}});
 if('IntersectionObserver' in window){
   new IntersectionObserver(entries=>{
     visible=entries[0].isIntersecting;update();

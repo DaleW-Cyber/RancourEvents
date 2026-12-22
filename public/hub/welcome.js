@@ -52,6 +52,7 @@ screen.addEventListener('animationend',event=>{
 function update(){
   const on=motion();
   screen.classList.toggle('motion-on',on);
+  document.documentElement?.classList.toggle('motion-paused',!on);
   screen.classList.toggle('motion-background',document.hidden);
   if(!on||document.hidden)finish();
   else if(!played)start();

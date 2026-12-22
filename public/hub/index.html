@@ -6,7 +6,7 @@
 <meta name="description" content="Rancour PvM clan hub: member progression, boss leaderboards, achievements and events.">
 <title>Rancour PvM | Clan Hub</title>
 <script src="/hub/welcome-gate.js"></script>
-<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/hub/style.css"><link rel="stylesheet" href="/hub/landing.css">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/hub/style.css"><link rel="stylesheet" href="/hub/landing.css"><link rel="stylesheet" href="/hub/transitions.css">
 <script type="module" src="/hub/app.js"></script>
 <script type="module" src="/hub/landing.js"></script>
 </head>
@@ -15,6 +15,7 @@
 <header class="topbar"><div class="header-inner">
   <a class="brand" href="#home"><img src="/rancour-logo.svg" alt=""><span>RANCOUR <small>PvM</small></span></a>
   <nav aria-label="Main navigation"><a href="#home" data-tab="home">Overview</a><a href="#members" data-tab="members">Members</a><a href="#pvm" data-tab="pvm">PvM</a><a href="#events" data-tab="events">Events</a><a href="#bingo" data-tab="bingo">Bingo</a></nav>
+  <button type="button" class="site-motion" id="landing-motion" title="Pause or resume site animation" hidden><span class="motion-icon" aria-hidden="true"></span><span class="motion-label">Pause motion</span></button>
   <a class="external" href="https://wiseoldman.net/groups/9180" target="_blank" rel="noopener">Wise Old Man ↗</a>
 </div></header>
 <main id="main" class="wrap" tabindex="-1">
@@ -32,7 +33,6 @@
     </div>
     <div class="landing-bottom">
       <button type="button" class="landing-scroll" id="landing-scroll"><span class="landing-chevron" aria-hidden="true"></span> Clan overview</button>
-      <button type="button" class="landing-motion" id="landing-motion" hidden><span class="motion-icon" aria-hidden="true">Ⅱ</span><span class="motion-label">Pause motion</span></button>
     </div>
   </section>
   <div class="stats" id="home-overview" aria-label="Clan overview" tabindex="-1">

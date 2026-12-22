@@ -19,11 +19,11 @@ function setup({reduced=false,stored=null}={}){
  const label=element(),icon=element(),actions=element();
  nodes['landing-motion'].querySelector=s=>s==='.motion-icon'?icon:label;
  nodes['landing-hero'].querySelector=()=>actions;
- const doc=element();doc.hidden=false;doc.getElementById=id=>nodes[id];doc.createElement=()=>element();
+ const doc=element();doc.hidden=false;doc.documentElement=element();doc.dispatchEvent=()=>{};doc.getElementById=id=>nodes[id];doc.createElement=()=>element();
  const reduce=element();reduce.matches=reduced;
  const fine=element();fine.matches=true;
  let observer;
- const ctx={document:doc,matchMedia:m=>m.includes('reduced')?reduce:fine,localStorage:{getItem:()=>stored,setItem(_k,v){stored=v}},IntersectionObserver:class{constructor(cb){observer=cb}observe(){}},window:{IntersectionObserver:1},requestAnimationFrame:()=>1,cancelAnimationFrame(){}};
+ const ctx={document:doc,matchMedia:m=>m.includes('reduced')?reduce:fine,localStorage:{getItem:()=>stored,setItem(_k,v){stored=v}},IntersectionObserver:class{constructor(cb){observer=cb}observe(){}},window:{IntersectionObserver:1,addEventListener(){}},Event:class{constructor(name){this.type=name}},requestAnimationFrame:()=>1,cancelAnimationFrame(){}};
  vm.runInNewContext(script,ctx);
  return {hero:nodes['landing-hero'],embers:nodes['landing-embers'],motion:nodes['landing-motion'],scroll:nodes['landing-scroll'],overview:nodes['home-overview'],reduce,label,doc,see:value=>observer([{isIntersecting:value}]),pref:()=>stored,actions};
 }

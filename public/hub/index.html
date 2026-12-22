@@ -5,8 +5,9 @@
 <meta name="theme-color" content="#141214">
 <meta name="description" content="Rancour PvM clan hub: member progression, boss leaderboards, achievements and events.">
 <title>Rancour PvM | Clan Hub</title>
-<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/hub/style.css">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/hub/style.css"><link rel="stylesheet" href="/hub/landing.css">
 <script type="module" src="/hub/app.js"></script>
+<script type="module" src="/hub/landing.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -17,8 +18,23 @@
 </div></header>
 <main id="main" class="wrap" tabindex="-1">
 <section id="home" class="page">
-  <div class="hero"><div class="hero-copy"><span class="eyebrow">OLD SCHOOL RUNESCAPE · PvM CLAN</span><h1>Rancour<span>.</span></h1><p>Clan progression, boss rankings and events.</p><div class="actions"><a class="button primary" href="#pvm">PvM leaderboards</a><a class="button" href="#members">Explore members</a></div></div><img class="hero-crest" src="/rancour-logo.svg" alt="Rancour crest"></div>
-  <div class="stats" aria-label="Clan overview">
+  <section class="landing-hero" id="landing-hero" aria-labelledby="landing-title">
+    <div class="landing-scene" aria-hidden="true"></div>
+    <div class="landing-fog" aria-hidden="true"></div>
+    <div class="landing-shade" aria-hidden="true"></div>
+    <div class="landing-embers" id="landing-embers" aria-hidden="true"></div>
+    <div class="landing-content">
+      <div class="landing-brand"><img src="/rancour-logo.svg" alt="" width="92" height="92"><span class="eyebrow">OLD SCHOOL RUNESCAPE · PvM CLAN</span></div>
+      <h1 id="landing-title">Rancour<span>.</span></h1>
+      <p>Clan progression, boss rankings and events.</p>
+      <div class="landing-actions"><a class="button primary" href="#pvm">PvM leaderboards</a><a class="button landing-secondary" href="#members">Explore members</a></div>
+    </div>
+    <div class="landing-bottom">
+      <button type="button" class="landing-scroll" id="landing-scroll"><span class="landing-chevron" aria-hidden="true"></span> Clan overview</button>
+      <button type="button" class="landing-motion" id="landing-motion" hidden><span class="motion-icon" aria-hidden="true">Ⅱ</span><span class="motion-label">Pause motion</span></button>
+    </div>
+  </section>
+  <div class="stats" id="home-overview" aria-label="Clan overview" tabindex="-1">
     <article><span>Tracked accounts</span><strong id="count">—</strong><small>Wise Old Man roster</small></article>
     <article><span>Total experience</span><strong id="xp">—</strong><small>Combined account XP</small></article>
     <article><span>Efficient bossing hours</span><strong id="ehb">—</strong><small>Combined EHB</small></article>
@@ -65,4 +81,5 @@
 <dialog id="bingo-tile-dialog" class="bingo-tile-dialog" aria-labelledby="bingo-tile-title"><div class="dialog-heading"><h2 id="bingo-tile-title">Tile details</h2><button id="bingo-tile-close" aria-label="Close tile details">×</button></div><div id="bingo-tile-content"></div></dialog>
 </body>
 </html>
+
 

@@ -263,3 +263,5 @@ Optional server-side variables:
 The hub only reads public events from the plugin API and explicitly filters/strips restricted roles, Discord IDs and channel fields. It does not reuse plugin member sessions, expose drops awaiting review, or provide Discord/staff write actions. Future authenticated Teams, drops, signups and staff pages should be built against the existing verified API with a distinct web OAuth session. Source failures display an unavailable state or explicitly labelled cached data.
 
 Run `node --test tests/hub.test.js` to exercise the API projections, cache and route isolation.
+
+For a separate Railway review service, set `HUB_PREVIEW_ONLY=1` before attaching the preview branch. This disables the old pages/APIs and feedback writes on that service, redirects event links to the existing bingo website, and keeps the hub isolated from production event data and credentials. Do not set it on the existing event service.

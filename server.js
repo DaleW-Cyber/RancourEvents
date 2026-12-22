@@ -468,6 +468,16 @@ async function sendBinaryProxy(res, upstream, fallbackType, cacheControl) {
 }
 
 app.get('/health', (_req,res)=>res.json({ status: 'ok' }));
+// A separate review service can expose the hub without mounting event or feedback APIs.
+if (process.env.HUB_PREVIEW_ONLY === '1') {
+  registerHubRoutes(app);
+  app.get('/', (_req,res)=>res.redirect('/hub'));
+  app.get(['/stats','/bingo','/items'], (req,res)=>res.redirect('https://bingo.rancourpvm.com'+req.originalUrl));
+  app.get('/rancour-logo.svg', (_req,res)=>res.sendFile(new URL('./public/rancour-logo.svg',import.meta.url).pathname));
+  app.get('/favicon.ico', (_req,res)=>res.sendFile(new URL('./public/favicon.ico',import.meta.url).pathname));
+  app.use('/hub', express.static(new URL('./public/hub',import.meta.url).pathname, {index:false}));
+  app.use((_req,res)=>res.status(404).json({error:'Not found'}));
+} else {
 app.get('/api/runeprofile-model', async (req,res) => {
   const username = safeUsername(req.query.username);
   if (!username) return res.status(400).json({ error: 'A valid RuneScape username is required.' });
@@ -525,4 +535,5 @@ registerHubRoutes(app);
 registerFeedbackRoutes(app);
 app.use(express.static('public'));
 app.get('*', (_req,res)=>res.status(404).sendFile(new URL('./public/stats.html', import.meta.url).pathname));
+}
 app.listen(PORT, '0.0.0.0', ()=>console.log(`Rancour Events listening on ${PORT}`));

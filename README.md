@@ -252,7 +252,7 @@ See [`AGENTS.md`](./AGENTS.md) for implementation rules and context intended for
 
 ## Clan Hub (preview)
 
-The additive `/hub` route is a public, read-only hub using Rancour's existing Wise Old Man group (9180). It provides a searchable roster, account profiles, achievement feed, rolling/all-time leaderboards, public clan events, and recent competitions. The old root, bingo, stats, feedback and item routes remain unchanged. Bingo links continue to the existing dashboards; no event data or signup configuration is modified.
+The additive `/hub` route is a public, read-only hub using Rancour's existing Wise Old Man group (9180). It provides a searchable roster, account profiles, achievement feed, rolling/all-time leaderboards, public clan events, and recent competitions. The old root, bingo, stats, feedback and item routes remain unchanged. Bingo is now a native hub section with overview, team boards, statistics, item catalogue and pets. No event data or signup configuration is modified.
 
 Optional server-side variables:
 
@@ -264,4 +264,7 @@ The hub only reads public events from the plugin API and explicitly filters/stri
 
 Run `node --test tests/hub.test.js` to exercise the API projections, cache and route isolation.
 
-For a separate Railway review service, set `HUB_PREVIEW_ONLY=1` before attaching the preview branch. This disables the old pages/APIs and feedback writes on that service, redirects event links to the existing bingo website, and keeps the hub isolated from production event data and credentials. Do not set it on the existing event service.
+For a separate Railway review service, set `HUB_PREVIEW_ONLY=1` before attaching the preview branch. This disables the old pages/APIs and feedback writes on that service, redirects its legacy event links into the integrated hub, and uses a read-only server-side proxy to the existing public event API. It does not need production credentials or change production event settings. Do not set it on the existing event service.
+
+
+Integrated bingo data routes: `/api/hub/bingo/event`, `/api/hub/bingo/stats`, `/api/hub/bingo/items`. The hub caches allowlisted public fields for 60 seconds, labels stale data, and omits Discord IDs and private roster metadata. In a normal deployment it uses the existing event loaders; preview mode reads the existing public bingo API. Run `node --test tests/bingo-hub.test.js` to validate the projection, cache and route behaviour.

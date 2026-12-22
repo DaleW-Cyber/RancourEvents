@@ -3,6 +3,7 @@ import { parse } from 'csv-parse/sync';
 import { readFile } from 'node:fs/promises';
 import { registerFeedbackRoutes } from './feedback.js';
 import { registerHubRoutes } from './hub.js';
+import { registerBingoHubRoutes } from './bingo-hub.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -468,11 +469,14 @@ async function sendBinaryProxy(res, upstream, fallbackType, cacheControl) {
 }
 
 app.get('/health', (_req,res)=>res.json({ status: 'ok' }));
-// A separate review service can expose the hub without mounting event or feedback APIs.
+registerBingoHubRoutes(app,{preview:process.env.HUB_PREVIEW_ONLY === '1',loaders:{event:loadEvent,stats:loadStats,items:loadItems}});
+// A separate review service exposes the hub and read-only public bingo views.
 if (process.env.HUB_PREVIEW_ONLY === '1') {
   registerHubRoutes(app);
   app.get('/', (_req,res)=>res.redirect('/hub'));
-  app.get(['/stats','/bingo','/items'], (req,res)=>res.redirect('https://bingo.rancourpvm.com'+req.originalUrl));
+  app.get('/stats', (_req,res)=>res.redirect('/hub#bingo/stats'));
+  app.get('/bingo', (req,res)=>{const team=String(req.query.team||'');res.redirect('/hub#bingo/board'+(/^\d{1,2}$/.test(team)?'/team-'+team:''));});
+  app.get('/items', (_req,res)=>res.redirect('/hub#bingo/items'));
   app.get('/rancour-logo.svg', (_req,res)=>res.sendFile(new URL('./public/rancour-logo.svg',import.meta.url).pathname));
   app.get('/favicon.ico', (_req,res)=>res.sendFile(new URL('./public/favicon.ico',import.meta.url).pathname));
   app.use('/hub', express.static(new URL('./public/hub',import.meta.url).pathname, {index:false}));
@@ -537,3 +541,4 @@ app.use(express.static('public'));
 app.get('*', (_req,res)=>res.status(404).sendFile(new URL('./public/stats.html', import.meta.url).pathname));
 }
 app.listen(PORT, '0.0.0.0', ()=>console.log(`Rancour Events listening on ${PORT}`));
+

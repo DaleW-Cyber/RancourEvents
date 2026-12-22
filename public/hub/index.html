@@ -48,16 +48,21 @@
   <article class="panel event-panel"><div class="panel-heading"><h2>Competitions</h2><select id="competition-filter" aria-label="Filter competitions"><option value="open">Upcoming &amp; active</option><option value="ended">Past competitions</option><option value="all">All recent</option></select></div><p id="competition-status" class="source-status" role="status"></p><div id="competitions"></div></article>
 </section>
 <section id="bingo" class="page" hidden>
-  <div class="page-title"><div><span class="eyebrow">RANCOUR EVENTS</span><h1>Bingo</h1><p>Explore the existing event dashboards, boards and item catalogue.</p></div></div>
-  <div class="bingo-grid">
-    <a class="feature" href="/stats"><span>EVENT DASHBOARD</span><h2>Bingo statistics</h2><p>Team standings, individual performances and bounty results.</p><b>Open dashboard →</b></a>
-    <a class="feature" href="/bingo?team=1"><span>TEAM BOARDS</span><h2>Interactive bingo</h2><p>Review team tiles, completion and contributing drops.</p><b>Open boards →</b></a>
-    <a class="feature" href="/items"><span>ITEM CATALOGUE</span><h2>Items &amp; pets</h2><p>Browse existing event drop requirements and eligible pets.</p><b>Open catalogue →</b></a>
-  </div>
-  <article class="panel"><h2>Event signups</h2><p>Signups and evidence verification continue in Rancour's Discord. Upcoming bingo configuration is managed by event staff.</p></article>
+  <div class="page-title bingo-heading"><div><span class="eyebrow">RANCOUR EVENTS</span><h1>Bingo</h1><p id="bingo-event-title">Loading event information…</p></div><button id="bingo-refresh">Refresh data</button></div>
+  <nav class="bingo-nav" aria-label="Bingo navigation">
+    <a href="#bingo" data-bingo-tab="overview">Overview</a>
+    <a href="#bingo/board" data-bingo-tab="board">Team boards</a>
+    <a href="#bingo/stats" data-bingo-tab="stats">Statistics</a>
+    <a href="#bingo/items" data-bingo-tab="items">Item catalogue</a>
+    <a href="#bingo/pets" data-bingo-tab="pets">Pets</a>
+  </nav>
+  <p id="bingo-status" class="source-status" role="status"></p>
+  <div id="bingo-content"><p class="empty">Loading bingo…</p></div>
 </section>
-<footer><span>Rancour PvM · Community hub</span><span>Public progress data from <a href="https://wiseoldman.net/groups/9180" target="_blank" rel="noopener">Wise Old Man</a> · <a href="/stats">Event dashboard</a></span></footer>
+<footer><span>Rancour PvM · Community hub</span><span>Public progress data from <a href="https://wiseoldman.net/groups/9180" target="_blank" rel="noopener">Wise Old Man</a> · <a href="#bingo">Event dashboard</a></span></footer>
 </main>
 <dialog id="profile"><div class="dialog-heading"><h2 id="profile-name">Member</h2><button id="close-profile" aria-label="Close profile">×</button></div><div id="profile-body"></div></dialog>
+<dialog id="bingo-tile-dialog" class="bingo-tile-dialog" aria-labelledby="bingo-tile-title"><div class="dialog-heading"><h2 id="bingo-tile-title">Tile details</h2><button id="bingo-tile-close" aria-label="Close tile details">×</button></div><div id="bingo-tile-content"></div></dialog>
 </body>
 </html>
+

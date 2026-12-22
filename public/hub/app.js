@@ -1,3 +1,4 @@
+import { showBingo, refreshBingo } from './bingo.js';
 const $=id=>document.getElementById(id);
 const metrics={ehb:'Efficient bossing hours',overall:'Overall XP',ehp:'Efficient hours played',chambers_of_xeric:'Chambers of Xeric',chambers_of_xeric_challenge_mode:'Chambers of Xeric (CM)',theatre_of_blood:'Theatre of Blood',theatre_of_blood_hard_mode:'Theatre of Blood (HM)',tombs_of_amascut:'Tombs of Amascut',tombs_of_amascut_expert:'Tombs of Amascut (Expert)',nex:'Nex',nightmare:'Nightmare',phosanis_nightmare:'Phosani’s Nightmare',yama:'Yama',doom_of_mokhaiotl:'Doom of Mokhaiotl',collections_logged:'Collections logged',vardorvis:'Vardorvis',duke_sucellus:'Duke Sucellus',the_leviathan:'The Leviathan',the_whisperer:'The Whisperer',araxxor:'Araxxor',sol_heredit:'Sol Heredit',the_corrupted_gauntlet:'Corrupted Gauntlet',general_graardor:'General Graardor',kreearra:'Kree’arra',kril_tsutsaroth:'K’ril Tsutsaroth',commander_zilyana:'Commander Zilyana',vorkath:'Vorkath',zulrah:'Zulrah',phantom_muspah:'Phantom Muspah',corporeal_beast:'Corporeal Beast'};
 const titles={home:'Overview',members:'Members',pvm:'PvM rankings',events:'Events',bingo:'Bingo'};
@@ -146,7 +147,7 @@ function renderCompetitions(){
 }
 $('competition-filter').onchange=renderCompetitions;
 function navigate(){
-  const tab=location.hash.replace('#','');const page=Object.hasOwn(titles,tab)?tab:'home';
+  const tab=location.hash.replace('#','').split('/')[0];const page=Object.hasOwn(titles,tab)?tab:'home';
   for(const section of document.querySelectorAll('.page'))section.hidden=section.id!==page;
   for(const a of document.querySelectorAll('[data-tab]')){const active=a.dataset.tab===page;a.classList.toggle('active',active);if(active)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
   document.title=titles[page]+' | Rancour PvM';
@@ -154,7 +155,9 @@ function navigate(){
   if(page==='members'){renderRoster();source('members',renderMembers,['member-status'])}
   if(page==='pvm')loadLeaderboard();
   if(page==='events'){renderEvents();renderCompetitions();source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status'])}
+  if(page==='bingo')showBingo();
   window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',navigate);navigate();
-setInterval(()=>{if(!document.hidden){const page=location.hash.slice(1)||'home';if(page==='home'){source('members',renderMembers,['member-status']);source('achievements',renderActivity,['activity-status']);source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status']);homeLeaderboard()}else if(page==='events'){source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status'])}}},120000);
+setInterval(()=>{if(!document.hidden){const page=location.hash.slice(1).split('/')[0]||'home';if(page==='home'){source('members',renderMembers,['member-status']);source('achievements',renderActivity,['activity-status']);source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status']);homeLeaderboard()}else if(page==='bingo'){refreshBingo()}else if(page==='events'){source('events',renderEvents,['events-status']);source('competitions',renderCompetitions,['competition-status'])}}},120000);
+

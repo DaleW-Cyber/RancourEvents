@@ -248,3 +248,18 @@ A future canonical event model should separate:
 The website, Discord bot and RuneLite integrations should ultimately consume the same event API instead of relying on individual spreadsheet layouts.
 
 See [`AGENTS.md`](./AGENTS.md) for implementation rules and context intended for Codex/AI development sessions.
+
+
+## Clan Hub (preview)
+
+The additive `/hub` route is a public, read-only hub using Rancour's existing Wise Old Man group (9180). It provides a searchable roster, account profiles, achievement feed, rolling/all-time leaderboards, public clan events, and recent competitions. The old root, bingo, stats, feedback and item routes remain unchanged. Bingo links continue to the existing dashboards; no event data or signup configuration is modified.
+
+Optional server-side variables:
+
+- `WOM_GROUP_ID` (defaults to 9180)
+- `WOM_API_KEY` (optional; sent only to Wise Old Man)
+- `HUB_PLUGIN_API_URL` (defaults to the existing public Rancour plugin API)
+
+The hub only reads public events from the plugin API and explicitly filters/strips restricted roles, Discord IDs and channel fields. It does not reuse plugin member sessions, expose drops awaiting review, or provide Discord/staff write actions. Future authenticated Teams, drops, signups and staff pages should be built against the existing verified API with a distinct web OAuth session. Source failures display an unavailable state or explicitly labelled cached data.
+
+Run `node --test tests/hub.test.js` to exercise the API projections, cache and route isolation.

@@ -1,15 +1,16 @@
 import {VERSION,RULE_TYPES,MAX_RULES,id,newDraft,newRule,newTile,normaliseDraft,copyDraft,clippedTiles,resizeDraft,swapTiles,duplicateTile,tileIssues,readiness,scoreBoard,describeRule,draftFromArchive} from './event-model.js';
 import {snapshotClient} from './snapshot-client.js';
+import {createCatalogue,filterOptions,addSetItem} from './event-catalogue.js';
 const STORAGE='rancour-event-drafts-v1',MAX_DRAFTS=20,TEST_TEAM='preview-team';
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
 const add=(n,...children)=>{n.append(...children);return n};
 const btn=(text,action,cls='')=>{const b=node('button',text,cls);b.type='button';b.onclick=action;return b};
 const section=(head,sub)=>add(node('article',undefined,'panel builder-panel'),add(node('div',undefined,'panel-heading'),add(node('div'),node('h2',head),...(sub?[node('p',sub)]:[]))));
 const label=(name,control)=>add(node('label',undefined,'builder-field'),node('span',name),control);
-function input(value,onInput,{type='text',maxLength=200,min,max,list,placeholder}={}){
+function input(value,onInput,{type='text',maxLength=200,min,max,placeholder}={}){
  const n=node('input');n.type=type;n.value=value;
  if(type==='text')n.maxLength=maxLength;
- if(min!==undefined)n.min=min;if(max!==undefined)n.max=max;if(list)n.setAttribute('list',list);if(placeholder)n.placeholder=placeholder;
+ if(min!==undefined)n.min=min;if(max!==undefined)n.max=max;if(placeholder)n.placeholder=placeholder;
  n.oninput=()=>onInput(type==='number'?(Number.isSafeInteger(n.valueAsNumber)?Math.max(min??0,Math.min(max??Number.MAX_SAFE_INTEGER,n.valueAsNumber)):min??0):n.value);
  if(type==='number')n.onchange=()=>{n.value=String(Number.isSafeInteger(n.valueAsNumber)?Math.max(min??0,Math.min(max??Number.MAX_SAFE_INTEGER,n.valueAsNumber)):min??0)};
  return n;
@@ -17,7 +18,7 @@ function input(value,onInput,{type='text',maxLength=200,min,max,list,placeholder
 function select(options,value,onChange){const s=node('select');for(const [v,t] of options){const o=node('option',t);o.value=v;s.append(o)}s.value=String(value);s.onchange=()=>onChange(s.value);return s}
 function area(value,onInput,max=5000){const t=node('textarea');t.value=value;t.maxLength=max;t.rows=3;t.oninput=()=>onInput(t.value);return t}
 function check(name,value,onChange){const n=node('input');n.type='checkbox';n.checked=value;n.onchange=()=>onChange(n.checked);return add(node('label',undefined,'builder-check'),n,node('span',name))}
-const state={drafts:[],current:null,selected:0,preview:false,ledger:[],loaded:false,storageOK:true,storageReadFailed:false,notice:'',catalogue:null,root:null,move:null,settingsOpen:false};
+const state={drafts:[],current:null,selected:0,preview:false,ledger:[],loaded:false,storageOK:true,storageReadFailed:false,notice:'',catalogue:createCatalogue(null),catalogueStatus:'loading',cataloguePending:null,pickers:[],root:null,move:null,settingsOpen:false};
 const draft=()=>state.drafts.find(d=>d.id===state.current);
 function restore(){
  if(state.loaded)return;state.loaded=true;
@@ -125,23 +126,84 @@ function board(d){
  p.append(layout,add(node('div',undefined,'builder-grid-scroll'),grid),status);
  return p;
 }
+// Native dropdowns work with keyboard, touch and accessibility tooling. Search
+// only filters options. Custom values remain editable, including legacy drafts.
+function cataloguePicker(name,getValue,onChange,getOptions,{search=true,scope=null,maxLength=200}={}){
+ const box=node('div',undefined,'builder-field builder-picker'),caption=node('span',name);
+ const dropdown=node('select');dropdown.setAttribute('aria-label',name);
+ const searchInput=input('',()=>refresh(),{type:'text',maxLength:100,placeholder:'Search '+name.toLowerCase()+'…'});
+ searchInput.classList.add('builder-picker-search');searchInput.setAttribute('aria-label','Search '+name.toLowerCase());
+ const customInput=input(getValue(),v=>{onChange(v);},{maxLength,placeholder:'Enter custom '+name.toLowerCase()+'…'});
+ customInput.setAttribute('aria-label','Custom '+name.toLowerCase());customInput.hidden=true;
+ const note=node('small','','builder-picker-note');note.setAttribute('aria-live','polite');
+ let custom=false,all=false;
+ const scopeCheck=scope?check('Include all items',false,v=>{all=v;refresh()}):null;
+ if(scopeCheck)scopeCheck.classList.add('builder-picker-scope');
+ function refresh(){
+  const value=getValue()||'',options=getOptions(all),result=filterOptions(options,searchInput.value,value);
+  const available=Array.isArray(options)&&options.length>0;
+  const opts=[['','Select '+name.toLowerCase()+'…'],...result.values.map(v=>['value:'+v,v]),['custom:','Custom entry…']];
+  dropdown.replaceChildren(...opts.map(([v,t])=>{const o=node('option',t);o.value=v;return o}));
+  dropdown.value=custom?'custom:':value?'value:'+value:'';
+  searchInput.hidden=!search||!available;
+  if(scopeCheck)scopeCheck.hidden=!scope();
+  customInput.hidden=!custom;
+  note.textContent=!available?(state.catalogueStatus==='loading'?'Loading catalogue · custom entry available':state.catalogueStatus==='error'?'Catalogue unavailable · custom entry available':'No matching catalogue entries · custom entry available'):searchInput.value?result.matching+' matching option'+(result.matching===1?'':'s'):'';
+ }
+ dropdown.onchange=()=>{
+  if(dropdown.value==='custom:'){custom=true;customInput.value=getValue()||'';refresh();customInput.focus();return}
+  custom=false;
+  onChange(dropdown.value.startsWith('value:')?dropdown.value.slice(6):'');refresh();
+ };
+ box.append(caption,...(scopeCheck?[scopeCheck]:[]),searchInput,dropdown,customInput,note);
+ box.resetPicker=()=>{custom=false;customInput.value='';searchInput.value='';refresh()};
+ state.pickers.push(refresh);refresh();return box;
+}
+function refreshPickers(){for(const refresh of state.pickers)refresh()}
+function itemPicker(name,t,getValue,onChange){
+ return cataloguePicker(name,getValue,onChange,all=>state.catalogue.itemsFor(t.content,all),{scope:()=>state.catalogue.hasContent(t.content)});
+}
+function setEditor(t,r){
+ const holder=node('div',undefined,'builder-set'),items=node('div',undefined,'builder-set-items');
+ let candidate='';
+ const picker=itemPicker('Set item',t,()=>candidate,v=>{candidate=v;}); 
+ const addItem=btn('Add item',()=>{
+  const next=addSetItem(r.items,candidate);if(next===r.items){message(candidate?'Item already added or set limit reached.':'Choose an item first.');return}
+  r.items=next;candidate='';change();draw();picker.resetPicker();
+ },'primary');
+ function draw(){
+  items.replaceChildren();
+  if(!r.items.length)items.append(node('small','No items selected','builder-picker-note'));
+  for(const item of r.items){
+   const remove=btn('×',()=>{r.items=r.items.filter(v=>v!==item);change();draw()});remove.setAttribute('aria-label','Remove '+item);
+   items.append(add(node('div',undefined,'builder-set-item'),node('span',item),remove))
+  }
+ }
+ draw();holder.append(node('span','Required set items','builder-set-heading'),items,picker,add(node('div',undefined,'builder-set-actions'),addItem));return holder;
+}
 function makeRuleEditor(d,t,r,i){
  const row=node('div',undefined,'builder-rule'),title=add(node('div',undefined,'builder-rule-head'),node('strong','Requirement '+(i+1)),btn('Remove',()=>{if(t.rules.length>1){t.rules.splice(i,1);save();render()}}));
  title.lastChild.disabled=t.rules.length===1;
- const kind=select(Object.entries(RULE_TYPES),r.type,v=>{t.rules[i]=newRule(v);save();render()});
+ const kind=select(Object.entries(RULE_TYPES),r.type,v=>{const next=newRule(v);if(['category','kc'].includes(v)&&t.content)next.target=t.content;t.rules[i]=next;save();render()});
  row.append(title,label('Rule type',kind));
  if(r.type==='set'){
-  row.append(label('Required items (one per line)',area(r.items.join('\n'),v=>{r.items=[...new Set(v.split('\n').map(x=>x.trim().slice(0,200)).filter(Boolean))].slice(0,50);change()},10000)));
+  row.append(setEditor(t,r));
  }else{
-  const names={drop:'Item name',category:'Content / boss',kc:'Boss / activity',points:'Points category',manual:'Verification objective'};
-  row.append(label(names[r.type],input(r.target,v=>{r.target=v;change()},{list:r.type==='drop'?'builder-item-list':['category','kc'].includes(r.type)?'builder-content-list':undefined})));
+  const names={drop:'Item name',category:'Eligible drop content',kc:'Boss / activity',points:'Points category',manual:'Verification objective'};
+  const updateTarget=v=>{r.target=v;if(!t.title.trim()&&v.trim()){t.title=v.slice(0,100);const name=state.root.querySelector('.builder-tile-title');if(name)name.value=t.title}change()};
+  if(r.type==='drop')row.append(itemPicker(names[r.type],t,()=>r.target,updateTarget));
+  else if(['category','kc','points'].includes(r.type))row.append(cataloguePicker(names[r.type],()=>r.target,updateTarget,()=>state.catalogue.contents));
+  else row.append(label(names[r.type],input(r.target,updateTarget)));
+
   row.append(label('Required quantity',input(r.quantity,v=>{r.quantity=v;change()},{type:'number',min:1,max:1_000_000_000})));
  }
  row.append(node('p','','builder-rule-summary'));return row;
 }
 function editor(d){
  const t=d.tiles[state.selected],p=section('Tile '+(state.selected+1),state.move!==null?'Select a destination tile to swap positions.':'Configure the objective and how the tile is completed.');
- const fields=add(node('div',undefined,'builder-fields tile-fields'),label('Tile name',input(t.title,v=>{t.title=v;change()},{maxLength:100})),label('Content / boss',input(t.content,v=>{t.content=v;change()},{maxLength:100,list:'builder-content-list'})),label('Difficulty',select(['Easy','Normal','Hard','Elite','RNG'].map(v=>[v,v]),t.difficulty,v=>{t.difficulty=v;change()})),label('Tile points',input(t.points,v=>{t.points=v;change()},{type:'number',min:0,max:100000})));
+ const title=input(t.title,v=>{t.title=v;change()},{maxLength:100});title.classList.add('builder-tile-title');
+ const content=cataloguePicker('Content / boss',()=>t.content,v=>{t.content=v.slice(0,100);if(!t.title.trim()&&v.trim()){t.title=v.slice(0,100);title.value=t.title}change();refreshPickers()},()=>state.catalogue.contents,{maxLength:100});
+ const fields=add(node('div',undefined,'builder-fields tile-fields'),content,label('Tile name',title),label('Difficulty',select(['Easy','Normal','Hard','Elite','RNG'].map(v=>[v,v]),t.difficulty,v=>{t.difficulty=v;change()})),label('Tile points',input(t.points,v=>{t.points=v;change()},{type:'number',min:0,max:100000})));
  p.append(fields,label('Instructions / notes',area(t.notes,v=>{t.notes=v;change()},1000)),label('Completion logic',select([['all','ALL requirements must be met (AND)'],['any','ANY requirement completes the tile (OR)']],t.mode,v=>{t.mode=v;change()})));
  t.rules.forEach((r,i)=>p.append(makeRuleEditor(d,t,r,i)));
  const addRule=btn('+ Add requirement',()=>{if(t.rules.length<MAX_RULES){t.rules.push(newRule());save();render()}});
@@ -173,28 +235,32 @@ function simulator(d){
  });
  p.append(btn('Reset simulated scores',()=>{state.ledger=[];render()}));return p;
 }
-function applyCatalogue(){
- if(!currentRoot()||!state.catalogue)return;
- const fill=(name,values)=>{const list=state.root.querySelector('#'+name);if(list){list.replaceChildren();[...new Set(values.filter(Boolean))].sort().slice(0,1500).forEach(value=>{const opt=node('option');opt.value=value;list.append(opt)})}};
- fill('builder-item-list',state.catalogue.items.map(i=>i.item).concat(state.catalogue.pets.map(p=>p.name)));
- fill('builder-content-list',state.catalogue.items.map(i=>i.content));
+function applyCatalogue(payload){
+ if(payload){state.catalogue=createCatalogue(payload);state.catalogueStatus='ready'}
+ if(currentRoot())refreshPickers();
+}
+function loadCatalogue(){
+ if(state.cataloguePending)return state.cataloguePending;
+ const cached=snapshotClient.peek('bingo/items');if(cached?.data)applyCatalogue(cached.data);
+ if(state.catalogueStatus!=='ready'){state.catalogueStatus='loading';refreshPickers()}
+ state.cataloguePending=snapshotClient.read('bingo/items').then(res=>applyCatalogue(res.data)).catch(()=>{if(state.catalogueStatus!=='ready')state.catalogueStatus='error';if(currentRoot())refreshPickers()}).finally(()=>{state.cataloguePending=null});
+ return state.cataloguePending;
 }
 function render(){
  if(!currentRoot())return;
- const d=draft(),root=state.root;
+ const d=draft(),root=state.root;state.pickers=[];
  const header=section('Event designer','Local draft workspace · publishing and Discord integration are not enabled.');
  const selector=select(state.drafts.map(d=>[d.id,d.title||'Untitled Bingo']),d.id,switchDraft);selector.classList.add('builder-draft-select');
  const clone=btn('Copy archived board',()=>archiveClone(clone));
  const remove=btn('Remove draft',()=>{if(!confirm('Remove this local draft? Export a backup first if needed.'))return;state.drafts=state.drafts.filter(v=>v.id!==d.id);if(!state.drafts.length)state.drafts=[newDraft()];switchDraft(state.drafts[0].id)});
  const draftTools=add(node('div',undefined,'builder-actions'),label('Select draft',selector),btn('+ New draft',()=>addDraft(newDraft()),'primary'),btn('Duplicate',()=>addDraft(copyDraft(d))),clone,btn('Import / export',transfer),remove);
  header.append(draftTools,add(node('div',undefined,'builder-state'),node('span',state.storageOK?'Saved on this browser':'Not saved — export a copy','builder-saved'),node('span',state.notice,'builder-notice')),node('p','','builder-validation'));
- const lists=['builder-item-list','builder-content-list'].map(name=>{const n=node('datalist');n.id=name;return n});
- root.replaceChildren(header,...lists,metadata(d),add(node('div',undefined,'builder-workspace'),board(d),state.preview?simulator(d):editor(d)));
- updatePreview();applyCatalogue();
+ root.replaceChildren(header,metadata(d),add(node('div',undefined,'builder-workspace'),board(d),state.preview?simulator(d):editor(d)));
+ updatePreview();
 }
 export function showEventBuilder(container){
  restore();
- if(state.root?.parentElement===container&&state.root.isConnected){updatePreview();return}
+ if(state.root?.parentElement===container&&state.root.isConnected){updatePreview();void loadCatalogue();return}
  state.root=node('div',undefined,'builder-stack');container.replaceChildren(state.root);save();render();
- if(!state.catalogue)void snapshotClient.read('bingo/items').then(res=>{state.catalogue=res.data;applyCatalogue()}).catch(()=>{});
+ void loadCatalogue();
 }
